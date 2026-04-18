@@ -1,0 +1,1165 @@
+openapi: 3.0.3
+
+info:
+  title: DropID API
+  description: |
+    # DropID API v1 — Dropshipping Automation Dashboard
+
+    REST API untuk sistem DropID, platform SaaS single-tenant otomasi dropshipping.
+
+    ## Autentikasi
+    Semua endpoint kecuali `/p/{slug}` (public product page) dan `/api/v1/webhook/gopay`
+    memerlukan JWT Bearer Token yang diperoleh dari endpoint `POST /api/v1/auth/login`.
+
+    ```
+    Authorization: Bearer <access_token>
+    ```
+
+    ## Rate Limiting
+    Setiap response menyertakan header rate limit:
+    ```
+    X-RateLimit-Limit: 100
+    X-RateLimit-Remaining: 87
+    X-RateLimit-Reset: 1713398400
+    ```
+
+    ## Versioning
+    API menggunakan **URL versioning**: `/api/v1/...`
+
+    Versi baru diumumkan 90 hari sebelum rilis. Versi lama mendapat
+    **6 bulan deprecation window** dengan `Sunset` header.
+
+    ## Error Format
+    Semua error mengikuti format standar:
+    ```json
+    {
+      "error": {
+        "code": "VALIDATION_ERROR",
+        "message": "Deskripsi error yang human-readable",
+        "details": [{ "field": "email", "message": "Format email tidak valid" }],
+        "requestId": "req_xxxxxxxxxxxx",
+        "timestamp": "2026-04-18T00:00:00Z"
+      }
+    }
+    ```
+
+  version: 1.0.0
+  contact:
+    name: DropID Support
+    email: support@dropid.app
+  license:
+    name: Proprietary
+
+servers:
+  - url: https://api.dropid.app/api/v1
+    description: Production server
+  - url: https://staging-api.dropid.app/api/v1
+    description: Staging server
+
+# ===========================================
+# SECURITY SCHEMES
+# ===========================================
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        JWT Access Token. Didapat dari `POST /auth/login`.
+        Expire: 15 menit. Gunakan refresh token untuk memperbarui.
+
+  # ===========================================
+  # SHARED SCHEMAS
+  # ===========================================
+  schemas:
+
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, requestId, timestamp]
+          properties:
+            code:
+              type: string
+              example: VALIDATION_ERROR
+            message:
+              type: string
+              example: "Input tidak valid"
+            details:
+              type: array
+              items:
+                type: object
+                properties:
+                  field: { type: string }
+                  message: { type: string }
+            requestId:
+              type: string
+              example: "req_abc123xyz"
+            timestamp:
+              type: string
+              format: date-time
+
+    PaginationMeta:
+      type: object
+      properties:
+        page: { type: integer, example: 1 }
+        limit: { type: integer, example: 20 }
+        total: { type: integer, example: 142 }
+        totalPages: { type: integer, example: 8 }
+
+    # Auth
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 255
+          example: admin@dropid.app
+        password:
+          type: string
+          minLength: 8
+          maxLength: 128
+          example: "MySecureP@ss1"
+
+    TokenResponse:
+      type: object
+      properties:
+        accessToken:
+          type: string
+          description: JWT access token, expire 15 menit
+        refreshToken:
+          type: string
+          description: Refresh token, expire 7 hari. Simpan di httpOnly cookie
+        expiresIn:
+          type: integer
+          description: Expire access token dalam detik
+          example: 900
+
+    # Catalog
+    CatalogProduct:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        shopeeItemId:
+          type: string
+          example: "shopee_item_123456"
+        name:
+          type: string
+          example: "Topi Baseball Polos"
+        price:
+          type: number
+          format: float
+          example: 65000
+        stock:
+          type: integer
+          example: 60
+        imageUrl:
+          type: string
+          format: uri
+        shopeeUrl:
+          type: string
+          format: uri
+        savedAt:
+          type: string
+          format: date-time
+        lastSyncAt:
+          type: string
+          format: date-time
+
+    ShopeeSearchResult:
+      type: object
+      properties:
+        shopeeItemId: { type: string }
+        name: { type: string }
+        price: { type: number }
+        stock: { type: integer }
+        rating: { type: number, minimum: 0, maximum: 5 }
+        sold: { type: integer }
+        imageUrl: { type: string, format: uri }
+        shopUrl: { type: string, format: uri }
+        shopName: { type: string }
+
+    # Product Page
+    ProductPage:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        slug:
+          type: string
+          pattern: '^[a-z0-9-]+$'
+          maxLength: 100
+          example: "topi-baseball-polos-premium"
+        title:
+          type: string
+          maxLength: 200
+          example: "Topi Baseball Polos — Premium Quality"
+        description:
+          type: string
+          maxLength: 5000
+        sellPrice:
+          type: number
+          minimum: 0
+          example: 89000
+        displayStock:
+          type: integer
+          minimum: 0
+          description: 70% dari stok Shopee aktual
+          example: 42
+        isActive:
+          type: boolean
+          default: true
+        images:
+          type: array
+          items:
+            type: string
+            format: uri
+          minItems: 1
+          maxItems: 8
+        catalogProductId:
+          type: string
+          format: uuid
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    CreateProductPageRequest:
+      type: object
+      required: [catalogProductId, title, sellPrice, images]
+      properties:
+        catalogProductId: { type: string, format: uuid }
+        slug:
+          type: string
+          pattern: '^[a-z0-9-]+$'
+          maxLength: 100
+          description: Jika kosong, di-generate otomatis dari title
+        title:
+          type: string
+          minLength: 5
+          maxLength: 200
+        description:
+          type: string
+          maxLength: 5000
+        sellPrice:
+          type: number
+          minimum: 1
+        images:
+          type: array
+          items: { type: string, format: uri }
+          minItems: 1
+          maxItems: 8
+
+    # Order
+    CreateOrderRequest:
+      type: object
+      required: [productPageId, quantity, shipping]
+      properties:
+        productPageId: { type: string, format: uuid }
+        quantity:
+          type: integer
+          minimum: 1
+          maximum: 10
+        shipping:
+          type: object
+          required: [name, phone, address]
+          properties:
+            name:
+              type: string
+              minLength: 3
+              maxLength: 100
+              example: "Budi Santoso"
+            phone:
+              type: string
+              pattern: '^08[0-9]{8,11}$'
+              example: "08123456789"
+            address:
+              type: string
+              minLength: 10
+              maxLength: 500
+              example: "Jl. Merdeka No. 12, Jakarta Selatan, 12345"
+            notes:
+              type: string
+              maxLength: 200
+
+    Order:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        orderNumber:
+          type: string
+          example: "ORD-045"
+        status:
+          type: string
+          enum: [PENDING, PAID, PROCESSING, COMPLETED, FAILED, CANCELLED]
+        productPageId: { type: string, format: uuid }
+        productPageTitle: { type: string }
+        quantity: { type: integer }
+        totalAmount: { type: number }
+        shipping:
+          type: object
+          properties:
+            name: { type: string }
+            phone: { type: string }
+            address: { type: string }
+        shopeeOrderId:
+          type: string
+          nullable: true
+        failureReason:
+          type: string
+          nullable: true
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    # Payment
+    InitiatePaymentRequest:
+      type: object
+      required: [orderId]
+      properties:
+        orderId: { type: string, format: uuid }
+
+    PaymentResponse:
+      type: object
+      properties:
+        transactionId: { type: string }
+        qrisImageUrl:
+          type: string
+          format: uri
+          description: URL gambar QR Code QRIS
+        qrisString:
+          type: string
+          description: Raw QRIS string untuk di-parse oleh aplikasi
+        expiresAt:
+          type: string
+          format: date-time
+          description: Waktu kadaluarsa QRIS (15 menit dari sekarang)
+        amount: { type: number }
+        orderId: { type: string, format: uuid }
+
+    # Analytics
+    AnalyticsResponse:
+      type: object
+      properties:
+        period:
+          type: object
+          properties:
+            from: { type: string, format: date }
+            to: { type: string, format: date }
+        revenue:
+          type: object
+          properties:
+            total: { type: number }
+            daily:
+              type: array
+              items:
+                type: object
+                properties:
+                  date: { type: string, format: date }
+                  amount: { type: number }
+        orders:
+          type: object
+          properties:
+            total: { type: integer }
+            paid: { type: integer }
+            processing: { type: integer }
+            completed: { type: integer }
+            failed: { type: integer }
+            cancelled: { type: integer }
+        topProducts:
+          type: array
+          items:
+            type: object
+            properties:
+              productPageId: { type: string, format: uuid }
+              title: { type: string }
+              revenue: { type: number }
+              orderCount: { type: integer }
+
+  # ===========================================
+  # SHARED PARAMETERS
+  # ===========================================
+  parameters:
+    PageParam:
+      name: page
+      in: query
+      schema: { type: integer, minimum: 1, default: 1 }
+    LimitParam:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+
+  # ===========================================
+  # SHARED RESPONSES
+  # ===========================================
+  responses:
+    Unauthorized:
+      description: Token tidak valid atau tidak disertakan
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+          example:
+            error:
+              code: UNAUTHORIZED
+              message: "Token tidak valid atau sudah kadaluarsa"
+              requestId: "req_abc123"
+              timestamp: "2026-04-18T00:00:00Z"
+    Forbidden:
+      description: Tidak memiliki izin (RBAC)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    TooManyRequests:
+      description: Rate limit terlampaui
+      headers:
+        Retry-After:
+          schema: { type: integer }
+          description: Detik hingga rate limit reset
+        X-RateLimit-Limit:
+          schema: { type: integer }
+        X-RateLimit-Remaining:
+          schema: { type: integer, example: 0 }
+        X-RateLimit-Reset:
+          schema: { type: integer }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+# Global security (dapat di-override per endpoint)
+security:
+  - BearerAuth: []
+
+# ===========================================
+# PATHS
+# ===========================================
+paths:
+
+  # ─────────────────────────────
+  # AUTH MODULE
+  # ─────────────────────────────
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Login admin
+      description: |
+        Autentikasi admin dengan email dan password.
+        Mengembalikan JWT access token (15 menit) dan refresh token (7 hari).
+
+        **RBAC**: Tidak diperlukan (public endpoint)
+        **Rate Limiting**: 5 request per 15 menit per IP. Lockout 15 menit setelah 5 kali gagal.
+        **Security**: Bcrypt verify (cost 12), timing attack prevention.
+      operationId: loginAdmin
+      security: []  # Override: tidak perlu auth
+      x-rate-limit:
+        requests: 5
+        window: "15m"
+        per: ip
+        lockout: "15m"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginRequest' }
+      responses:
+        '200':
+          description: Login berhasil
+          headers:
+            Set-Cookie:
+              description: "refreshToken=...; HttpOnly; Secure; SameSite=Strict"
+              schema: { type: string }
+            X-RateLimit-Limit:
+              schema: { type: integer, example: 5 }
+            X-RateLimit-Remaining:
+              schema: { type: integer, example: 4 }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TokenResponse' }
+        '401':
+          description: Kredensial tidak valid
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+              example:
+                error:
+                  code: INVALID_CREDENTIALS
+                  message: "Email atau password tidak sesuai. Sisa percobaan: 3"
+                  requestId: "req_xxx"
+                  timestamp: "2026-04-18T00:00:00Z"
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /auth/refresh:
+    post:
+      tags: [Auth]
+      summary: Refresh access token
+      description: |
+        Menggunakan refresh token (dari httpOnly cookie) untuk mendapatkan access token baru.
+
+        **RBAC**: Tidak diperlukan (memerlukan valid refresh token, bukan JWT)
+        **Rate Limiting**: 20 request per 15 menit per IP
+      operationId: refreshToken
+      security: []
+      x-rate-limit:
+        requests: 20
+        window: "15m"
+        per: ip
+      requestBody:
+        required: false
+        description: Refresh token dapat dikirim via httpOnly cookie atau request body
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                refreshToken: { type: string }
+      responses:
+        '200':
+          description: Token diperbarui
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TokenResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: Logout admin
+      description: |
+        Merevoke refresh token dan menginvalidasi sesi.
+
+        **RBAC**: Admin only
+        **Rate Limiting**: 10 request per menit per IP
+      operationId: logoutAdmin
+      x-rbac: [admin]
+      x-rate-limit:
+        requests: 10
+        window: "1m"
+        per: ip
+      responses:
+        '204':
+          description: Logout berhasil
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  # ─────────────────────────────
+  # CATALOG MODULE
+  # ─────────────────────────────
+  /catalog/search:
+    get:
+      tags: [Catalog]
+      summary: Query produk dari Shopee
+      description: |
+        Mencari produk di Shopee berdasarkan kata kunci, diurutkan dari harga terendah.
+        Data diambil real-time dari Shopee API.
+
+        **RBAC**: Admin only
+        **Rate Limiting**: 30 request per menit per user (Shopee API quota protection)
+        **Auth**: Bearer JWT required
+        **Cache**: Response di-cache 5 menit per query yang sama
+      operationId: searchShopeeProducts
+      x-rbac: [admin]
+      x-rate-limit:
+        requests: 30
+        window: "1m"
+        per: user
+      parameters:
+        - name: q
+          in: query
+          required: true
+          description: Kata kunci pencarian (3–100 karakter)
+          schema: { type: string, minLength: 3, maxLength: 100 }
+          example: "topi baseball"
+        - name: minPrice
+          in: query
+          schema: { type: number, minimum: 0 }
+        - name: maxPrice
+          in: query
+          schema: { type: number, minimum: 0 }
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: Hasil pencarian produk Shopee
+          headers:
+            X-Cache: { schema: { type: string }, description: "HIT atau MISS" }
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/ShopeeSearchResult' }
+                  meta: { $ref: '#/components/schemas/PaginationMeta' }
+        '400':
+          description: Parameter pencarian tidak valid
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '502':
+          description: Shopee API tidak tersedia
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+              example:
+                error:
+                  code: UPSTREAM_ERROR
+                  message: "Shopee API tidak merespons. Coba lagi dalam beberapa saat."
+
+  /catalog:
+    get:
+      tags: [Catalog]
+      summary: Daftar produk tersimpan di katalog internal
+      description: |
+        Mengambil seluruh produk yang sudah disimpan ke katalog DropID.
+
+        **RBAC**: Admin only
+        **Rate Limiting**: 60 request per menit per user
+      operationId: getCatalog
+      x-rbac: [admin]
+      x-rate-limit: { requests: 60, window: "1m", per: user }
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - name: search
+          in: query
+          schema: { type: string, maxLength: 100 }
+      responses:
+        '200':
+          description: Daftar produk katalog
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/CatalogProduct' }
+                  meta: { $ref: '#/components/schemas/PaginationMeta' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+    post:
+      tags: [Catalog]
+      summary: Simpan produk Shopee ke katalog
+      description: |
+        Menyimpan produk dari hasil pencarian Shopee ke katalog internal DropID.
+        Jika produk dengan `shopeeItemId` sudah ada, data di-update (upsert).
+
+        **RBAC**: Admin only
+        **Rate Limiting**: 20 request per menit per user
+        **Idempotent**: Ya (berdasarkan shopeeItemId)
+      operationId: addToCatalog
+      x-rbac: [admin]
+      x-rate-limit: { requests: 20, window: "1m", per: user }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [shopeeItemId, name, price, stock, imageUrl, shopeeUrl]
+              properties:
+                shopeeItemId: { type: string }
+                name: { type: string, maxLength: 500 }
+                price: { type: number, minimum: 0 }
+                stock: { type: integer, minimum: 0 }
+                imageUrl: { type: string, format: uri }
+                shopeeUrl: { type: string, format: uri }
+      responses:
+        '201':
+          description: Produk berhasil disimpan ke katalog
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/CatalogProduct' }
+        '200':
+          description: Produk sudah ada, data di-update (upsert)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/CatalogProduct' }
+                  updated: { type: boolean, example: true }
+        '400':
+          description: Data produk tidak valid
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  # ─────────────────────────────
+  # PRODUCT PAGES MODULE
+  # ─────────────────────────────
+  /product-pages:
+    get:
+      tags: [Product Pages]
+      summary: Daftar product pages admin
+      description: |
+        **RBAC**: Admin only
+        **Rate Limiting**: 60 request per menit per user
+      operationId: listProductPages
+      x-rbac: [admin]
+      x-rate-limit: { requests: 60, window: "1m", per: user }
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - name: isActive
+          in: query
+          schema: { type: boolean }
+      responses:
+        '200':
+          description: Daftar product pages
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/ProductPage' }
+                  meta: { $ref: '#/components/schemas/PaginationMeta' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+    post:
+      tags: [Product Pages]
+      summary: Buat product page baru
+      description: |
+        Membuat halaman produk kustom dari data katalog.
+        Slug di-generate otomatis jika tidak disertakan.
+
+        **RBAC**: Admin only
+        **Rate Limiting**: 10 request per menit per user
+        **Validasi**: Harga jual > 0, minimal 1 gambar, slug unik
+      operationId: createProductPage
+      x-rbac: [admin]
+      x-rate-limit: { requests: 10, window: "1m", per: user }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateProductPageRequest' }
+      responses:
+        '201':
+          description: Product page berhasil dibuat
+          headers:
+            Location:
+              schema: { type: string }
+              description: URL product page publik /p/{slug}
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/ProductPage' }
+                  publicUrl:
+                    type: string
+                    example: "https://dropid.app/p/topi-baseball-polos-premium"
+        '400': { description: Validasi gagal }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409':
+          description: Slug sudah digunakan
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+              example:
+                error:
+                  code: SLUG_CONFLICT
+                  message: "Slug 'topi-baseball' sudah digunakan oleh product page lain"
+
+  /p/{slug}:
+    get:
+      tags: [Public]
+      summary: "[PUBLIC] Tampilkan product page ke customer"
+      description: |
+        Endpoint publik — tidak memerlukan autentikasi.
+        Diakses customer melalui Facebook Ads atau direct link.
+
+        **RBAC**: Public (tidak perlu auth)
+        **Rate Limiting**: 200 request per menit per IP (DDoS protection)
+        **Cache**: Response di-cache 60 detik (stok diambil dari DB, bukan Shopee langsung)
+
+        Jika product page tidak aktif atau slug tidak ditemukan, return 404.
+      operationId: getPublicProductPage
+      security: []  # Public endpoint
+      x-rbac: public
+      x-rate-limit: { requests: 200, window: "1m", per: ip }
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema: { type: string, pattern: '^[a-z0-9-]+$', maxLength: 100 }
+      responses:
+        '200':
+          description: Data product page untuk ditampilkan ke customer
+          headers:
+            Cache-Control:
+              schema: { type: string, example: "public, max-age=60" }
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      slug: { type: string }
+                      title: { type: string }
+                      description: { type: string }
+                      sellPrice: { type: number }
+                      displayStock: { type: integer }
+                      isAvailable: { type: boolean }
+                      images:
+                        type: array
+                        items: { type: string, format: uri }
+        '404':
+          description: Product page tidak ditemukan atau tidak aktif
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  # ─────────────────────────────
+  # ORDERS MODULE
+  # ─────────────────────────────
+  /orders:
+    get:
+      tags: [Orders]
+      summary: Daftar semua order
+      description: |
+        **RBAC**: Admin only
+        **Rate Limiting**: 60 request per menit per user
+      operationId: listOrders
+      x-rbac: [admin]
+      x-rate-limit: { requests: 60, window: "1m", per: user }
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [PENDING, PAID, PROCESSING, COMPLETED, FAILED, CANCELLED]
+        - name: from
+          in: query
+          schema: { type: string, format: date }
+        - name: to
+          in: query
+          schema: { type: string, format: date }
+      responses:
+        '200':
+          description: Daftar order dengan filter
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/Order' }
+                  meta: { $ref: '#/components/schemas/PaginationMeta' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+    post:
+      tags: [Orders]
+      summary: "[PUBLIC] Buat order baru dari customer"
+      description: |
+        Customer membuat pesanan dari product page.
+        Setelah order dibuat, sistem otomatis memanggil `/payment/initiate`.
+
+        **RBAC**: Public (tidak perlu auth, diakses customer)
+        **Rate Limiting**: 10 request per menit per IP — anti spam order
+        **Validasi Server-side**: Stok tersedia, data pengiriman valid, product page aktif
+        **CSRF Protection**: Tidak diperlukan (REST API JSON, bukan form submission)
+      operationId: createOrder
+      security: []
+      x-rbac: public
+      x-rate-limit: { requests: 10, window: "1m", per: ip }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateOrderRequest' }
+      responses:
+        '201':
+          description: Order berhasil dibuat, lanjut ke pembayaran
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/Order' }
+                  payment: { $ref: '#/components/schemas/PaymentResponse' }
+        '400':
+          description: Validasi gagal (stok habis, data tidak valid)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+              example:
+                error:
+                  code: OUT_OF_STOCK
+                  message: "Stok produk tidak mencukupi. Tersedia: 0 unit."
+        '422':
+          description: Product page tidak aktif
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /orders/{orderId}/approve:
+    post:
+      tags: [Orders]
+      summary: Admin approve order untuk dikirim ke Shopee
+      description: |
+        Admin mengkonfirmasi order dari antrian review manual sebelum dikirim ke Shopee API.
+        Hanya berlaku untuk order dengan status `PAID` dan mode automation = Manual Review.
+
+        **RBAC**: Admin only
+        **Rate Limiting**: 30 request per menit per user
+      operationId: approveOrder
+      x-rbac: [admin]
+      x-rate-limit: { requests: 30, window: "1m", per: user }
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Order disetujui, sedang diproses ke Shopee
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/Order' }
+                  message: { type: string, example: "Order #ORD-045 sedang dikirim ke Shopee" }
+        '400':
+          description: Order tidak dalam status yang valid untuk di-approve
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: Order tidak ditemukan }
+
+  # ─────────────────────────────
+  # PAYMENT MODULE
+  # ─────────────────────────────
+  /payment/initiate:
+    post:
+      tags: [Payment]
+      summary: "[PUBLIC] Generate QRIS code untuk pembayaran"
+      description: |
+        Membuat transaksi GoPay dan mendapatkan QRIS code.
+        QRIS expire dalam 15 menit.
+
+        **RBAC**: Public (dipanggil dari product page customer)
+        **Rate Limiting**: 5 request per menit per IP — anti fraud
+        **Idempotent**: Jika order ID sama masih dalam status PENDING, kembalikan QRIS yang sama
+        **Security**: Order ID divalidasi kepemilikan via product page (tidak bisa akses order orang lain)
+      operationId: initiatePayment
+      security: []
+      x-rbac: public
+      x-rate-limit: { requests: 5, window: "1m", per: ip }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/InitiatePaymentRequest' }
+      responses:
+        '200':
+          description: QRIS code berhasil dibuat
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/PaymentResponse' }
+        '400': { description: Order ID tidak valid atau sudah PAID }
+        '502': { description: GoPay API tidak tersedia }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /webhook/gopay:
+    post:
+      tags: [Webhook]
+      summary: GoPay Payment Notification Webhook
+      description: |
+        Endpoint untuk menerima notifikasi pembayaran dari GoPay/Midtrans.
+
+        **Auth**: Tidak menggunakan JWT! Autentikasi via **HMAC-SHA256 signature** di header.
+        **RBAC**: Hanya GoPay server (validasi via signature)
+        **Rate Limiting**: 100 request per menit per IP (GoPay server IP dinallowlist)
+        **Idempotent**: Duplikat webhook dengan transaction_id yang sama diabaikan (return 200)
+        **Security**:
+          - Validasi header `X-Callback-Token` dengan nilai HMAC-SHA256
+          - Tolak jika signature tidak match → log security event
+          - Tolak jika IP bukan dari allowlist GoPay
+      operationId: gopayWebhook
+      security: []  # Custom auth via signature, bukan JWT
+      x-auth-type: hmac-signature
+      x-rate-limit: { requests: 100, window: "1m", per: ip }
+      parameters:
+        - name: X-Callback-Token
+          in: header
+          required: true
+          schema: { type: string }
+          description: HMAC-SHA256 signature dari GoPay
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [transaction_id, order_id, transaction_status, gross_amount, signature_key]
+              properties:
+                transaction_id: { type: string }
+                order_id: { type: string }
+                transaction_status:
+                  type: string
+                  enum: [capture, settlement, deny, cancel, expire, failure]
+                gross_amount: { type: string }
+                payment_type: { type: string }
+                signature_key: { type: string }
+      responses:
+        '200':
+          description: Webhook diterima dan diproses (atau duplikat diabaikan)
+        '401':
+          description: Signature tidak valid — request ditolak
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  # ─────────────────────────────
+  # ANALYTICS MODULE
+  # ─────────────────────────────
+  /analytics/revenue:
+    get:
+      tags: [Analytics]
+      summary: Data analisis revenue
+      description: |
+        **RBAC**: Admin only
+        **Rate Limiting**: 20 request per menit per user
+        **Cache**: Data di-aggregate per jam, cached 5 menit
+      operationId: getRevenueAnalytics
+      x-rbac: [admin]
+      x-rate-limit: { requests: 20, window: "1m", per: user }
+      parameters:
+        - name: from
+          in: query
+          required: true
+          schema: { type: string, format: date }
+          example: "2026-04-01"
+        - name: to
+          in: query
+          required: true
+          schema: { type: string, format: date }
+          example: "2026-04-18"
+      responses:
+        '200':
+          description: Data analytics revenue
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/AnalyticsResponse' }
+        '400': { description: Rentang tanggal tidak valid }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  # ─────────────────────────────
+  # STOCK SYNC MODULE
+  # ─────────────────────────────
+  /sync/trigger:
+    post:
+      tags: [Stock Sync]
+      summary: Trigger sinkronisasi stok manual
+      description: |
+        Admin memicu sinkronisasi stok secara manual (di luar jadwal polling otomatis).
+
+        **RBAC**: Admin only
+        **Rate Limiting**: 3 request per 10 menit per user (mencegah spam sync ke Shopee)
+      operationId: triggerStockSync
+      x-rbac: [admin]
+      x-rate-limit: { requests: 3, window: "10m", per: user }
+      responses:
+        '202':
+          description: Sinkronisasi dijadwalkan (async)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string, example: "Sinkronisasi stok dimulai" }
+                  jobId: { type: string }
+                  estimatedDuration: { type: string, example: "~30 detik" }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+# ===========================================
+# TAGS
+# ===========================================
+tags:
+  - name: Auth
+    description: Autentikasi dan manajemen sesi admin
+  - name: Catalog
+    description: Query dan penyimpanan katalog produk Shopee
+  - name: Product Pages
+    description: Pembuatan dan manajemen product pages kustom
+  - name: Public
+    description: Endpoint publik — dapat diakses tanpa autentikasi
+  - name: Orders
+    description: Manajemen pesanan dan order automation
+  - name: Payment
+    description: Integrasi pembayaran QRIS via GoPay
+  - name: Webhook
+    description: Webhook endpoint untuk notifikasi eksternal
+  - name: Analytics
+    description: Data revenue dan performa bisnis
+  - name: Stock Sync
+    description: Sinkronisasi stok antara Shopee dan product pages
+
+# ===========================================
+# VERSIONING STRATEGY & DEPRECATION POLICY
+# ===========================================
+x-versioning-strategy:
+  description: |
+    # API Versioning Strategy — DropID
+
+    ## Metode: URL Versioning
+    Semua endpoint menggunakan prefix `/api/v{N}/`:
+    ```
+    https://api.dropid.app/api/v1/auth/login
+    https://api.dropid.app/api/v2/auth/login  # versi baru di masa depan
+    ```
+
+    ## Backward Compatibility Rules
+    Dalam satu versi (v1), perubahan yang DIIZINKAN (non-breaking):
+    - Menambah field baru di response object
+    - Menambah optional parameter di query string
+    - Menambah endpoint baru
+    - Mengubah pesan error (bukan kode error)
+
+    Perubahan yang TIDAK DIIZINKAN (breaking — memerlukan versi baru):
+    - Menghapus field dari response
+    - Mengubah tipe data field yang sudah ada
+    - Mengubah kode HTTP status yang sudah ada
+    - Membuat parameter opsional menjadi wajib
+    - Mengubah format autentikasi (misal dari JWT ke OAuth)
+    - Mengubah URL endpoint yang sudah ada
+
+    ## Deprecation Policy
+    1. Pengumuman deprecation minimal **90 hari** sebelum endpoint dihapus
+    2. Semua endpoint yang deprecated menyertakan header:
+       ```
+       Deprecation: true
+       Sunset: Sat, 18 Oct 2026 00:00:00 GMT
+       Link: <https://docs.dropid.app/migration/v1-to-v2>; rel="successor-version"
+       ```
+    3. Versi deprecated tetap berfungsi penuh selama **6 bulan** deprecation window
+    4. Setelah Sunset date, endpoint return HTTP 410 Gone
+
+    ## Migration Path v1 → v2 (jika dibutuhkan)
+    - Dokumentasi migration guide di https://docs.dropid.app/migration/
+    - Client diberikan changelogs per endpoint
+    - Periode parallel run: v1 dan v2 berjalan bersamaan selama 6 bulan
+    - Setelah 6 bulan: v1 di-sunset secara bertahap (endpoint per endpoint)

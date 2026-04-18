@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DropID — Mermaid Diagrams (ERD · Sequence · Git)</title>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.0/dist/mermaid.min.js"></script>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{background:#0B0B12;font-family:'Segoe UI',sans-serif;color:#F0F0F8;}
+  .nav{display:flex;gap:8px;padding:14px 20px;background:#14141F;border-bottom:1px solid #2E2E45;flex-wrap:wrap;}
+  .nav span{font-size:12px;color:#5C5C78;align-self:center;}
+  .tab{padding:8px 16px;border-radius:8px;border:1px solid #2E2E45;background:transparent;color:#9898B8;font-size:13px;font-weight:600;cursor:pointer;transition:all .15s;}
+  .tab.active{background:#1E1B4B;border-color:#6366F1;color:#818CF8;}
+  .section{display:none;padding:24px;}
+  .section.visible{display:block;}
+  .label{font-size:11px;font-weight:700;letter-spacing:.08em;color:#818CF8;text-transform:uppercase;padding:3px 8px;background:#1E1B4B;border-radius:4px;display:inline-block;margin-bottom:16px;}
+  .diagram-wrap{background:#14141F;border:1px solid #2E2E45;border-radius:16px;padding:24px;overflow:auto;}
+  .mermaid{min-width:700px;}
+  /* Override mermaid default SVG background */
+  .mermaid svg { background: transparent !important; }
+</style>
+</head>
+<body>
+
+<nav class="nav">
+  <span>DropID Mermaid:</span>
+  <button class="tab active" onclick="show('erd',this)">🗄️ ERD Database</button>
+  <button class="tab" onclick="show('seq-login',this)">🔐 Sequence Login</button>
+  <button class="tab" onclick="show('seq-order',this)">📦 Sequence Order</button>
+  <button class="tab" onclick="show('git',this)">🌿 Git Branching</button>
+</nav>
+
+<!-- ===== ERD ===== -->
+<section id="erd" class="section visible">
+  <div class="label">Mermaid — Entity Relationship Diagram (ERD)</div>
+  <div class="diagram-wrap">
+<div class="mermaid">
+%%{init: {'theme':'dark','themeVariables':{'primaryColor':'#1E1B4B','primaryTextColor':'#F0F0F8','primaryBorderColor':'#6366F1','lineColor':'#818CF8','secondaryColor':'#14141F','tertiaryColor':'#0B0B12','background':'#0B0B12','mainBkg':'#14141F','nodeBorder':'#6366F1','clusterBkg':'#1E1E2E','titleColor':'#818CF8','edgeLabelBackground':'#1E1E2E','attributeBackgroundColorEven':'#1E1B4B','attributeBackgroundColorOdd':'#14141F'}}}%%
+erDiagram
+    admin_users {
+        uuid id PK "gen_random_uuid()"
+        varchar email UK "NOT NULL, lowercase"
+        varchar password_hash "bcrypt cost 12"
+        varchar role "DEFAULT admin"
+        boolean is_active "DEFAULT true"
+        timestamp last_login_at "NULLABLE"
+        timestamp created_at
+        timestamp updated_at
+    }
+
+    refresh_tokens {
+        uuid id PK
+        uuid admin_user_id FK "REFERENCES admin_users"
+        char token_hash UK "SHA-256 hex (64 char)"
+        timestamp expires_at "7 hari"
+        timestamp revoked_at "NULLABLE"
+        varchar ip_address "IPv4/IPv6, max 45"
+        varchar user_agent "max 500"
+        timestamp created_at
+    }
+
+    login_attempts {
+        uuid id PK
+        varchar email "bisa tidak valid"
+        varchar ip_address "NOT NULL"
+        boolean success
+        varchar failure_reason "NULLABLE"
+        varchar user_agent "max 500"
+        timestamp created_at
+    }
+
+    catalog_products {
+        uuid id PK
+        varchar shopee_item_id UK "ID dari Shopee"
+        varchar name "max 500"
+        decimal price "harga Shopee"
+        integer stock "stok aktual Shopee"
+        varchar image_url
+        varchar shopee_url
+        timestamp saved_at
+        timestamp last_sync_at "terakhir sync stok"
+    }
+
+    product_pages {
+        uuid id PK
+        uuid admin_user_id FK "REFERENCES admin_users"
+        uuid catalog_product_id FK "REFERENCES catalog_products"
+        varchar slug UK "URL-friendly, lowercase"
+        varchar title "max 200"
+        text description "max 5000"
+        decimal sell_price "harga jual ke customer"
+        integer display_stock "70% dari stok Shopee"
+        boolean is_active "DEFAULT true"
+        timestamp created_at
+        timestamp updated_at
+    }
+
+    orders {
+        uuid id PK
+        varchar order_number UK "ORD-xxx sequence"
+        uuid product_page_id FK "REFERENCES product_pages"
+        varchar status "PENDING|PAID|PROCESSING|COMPLETED|FAILED|CANCELLED"
+        integer quantity "min 1 max 10"
+        decimal total_amount
+        varchar shipping_name "max 100"
+        varchar shipping_phone "format 08xxxxxxxxxx"
+        text shipping_address "max 500"
+        varchar shipping_notes "NULLABLE, max 200"
+        varchar shopee_order_id "NULLABLE, dari Shopee"
+        varchar failure_reason "NULLABLE"
+        timestamp created_at
+        timestamp updated_at
+    }
+
+    transactions {
+        uuid id PK
+        uuid order_id FK "REFERENCES orders"
+        varchar gopay_transaction_id "dari Midtrans"
+        varchar status "capture|settlement|deny|expire"
+        decimal amount "harus sama dengan order total"
+        varchar qris_url "URL gambar QR Code"
+        text qris_string "raw QRIS string"
+        timestamp expires_at "15 menit dari created"
+        timestamp paid_at "NULLABLE"
+        timestamp created_at
+    }
+
+    admin_users ||--o{ refresh_tokens : "memiliki (1 user: banyak sesi)"
+    admin_users ||--o{ product_pages : "membuat"
+    catalog_products ||--o{ product_pages : "menjadi dasar"
+    product_pages ||--o{ orders : "menerima pesanan"
+    orders ||--o| transactions : "memiliki transaksi"
+</div>
+  </div>
+</section>
+
+<!-- ===== SEQUENCE LOGIN ===== -->
+<section id="seq-login" class="section">
+  <div class="label">Mermaid — Sequence Diagram: Login & Token Refresh Flow</div>
+  <div class="diagram-wrap">
+<div class="mermaid">
+%%{init: {'theme':'dark','themeVariables':{'primaryColor':'#1E1B4B','primaryTextColor':'#F0F0F8','primaryBorderColor':'#6366F1','lineColor':'#818CF8','secondaryColor':'#14141F','background':'#0B0B12','actorLineColor':'#818CF8','noteBkgColor':'#252538','noteTextColor':'#F0F0F8','activationBkgColor':'#1E1B4B','sequenceNumberColor':'#818CF8'}}}%%
+sequenceDiagram
+    autonumber
+    actor Browser as Browser Admin
+    participant NGINX as NGINX
+    participant RL as Rate Limiter
+    participant Auth as Auth Controller
+    participant Svc as Auth Service
+    participant Repo as Auth Repository
+    participant DB as PostgreSQL
+
+    Note over Browser,DB: ALUR LOGIN
+
+    Browser->>NGINX: POST /api/v1/auth/login email+password
+    NGINX->>RL: Forward request
+    RL->>RL: Cek IP di rate-limit store max 5 per 15mnt
+
+    alt Rate Limit Terlampaui
+        RL-->>Browser: 429 TOO_MANY_REQUESTS
+    else Rate Limit OK
+        RL->>Auth: Forward ke controller
+        Auth->>Auth: Zod validate email dan password
+
+        alt Validasi Gagal
+            Auth-->>Browser: 400 VALIDATION_ERROR detail per field
+        else Validasi OK
+            Auth->>Svc: login credentials + ip + userAgent
+            Svc->>Repo: countRecentFailedAttemptsByIp ip window 15mnt
+            Repo->>DB: SELECT COUNT dari login_attempts WHERE ip=X AND created_at GTE windowStart AND success=false
+            DB-->>Repo: failureCount
+
+            alt failureCount GTE 5 DB-level lockout
+                Svc-->>Auth: throw AccountLockedError
+                Auth-->>Browser: 423 ACCOUNT_LOCKED
+            else OK lanjutkan
+                Svc->>Repo: findAdminByEmail email
+                Repo->>DB: SELECT id email password_hash role is_active FROM admin_users WHERE email
+                DB-->>Repo: user atau null
+                Repo-->>Svc: user atau null
+
+                Note over Svc: SECURITY - Selalu jalankan bcrypt.compare meskipun user=null untuk cegah timing attack
+                Svc->>Svc: bcrypt.compare password terhadap userHash atau dummyHash
+
+                alt Password Salah ATAU User Tidak Ada
+                    Svc->>Repo: recordLoginAttempt success=false failureReason
+                    Repo->>DB: INSERT INTO login_attempts success=false
+                    Svc-->>Auth: throw InvalidCredentialsError remainingAttempts
+                    Auth-->>Browser: 401 INVALID_CREDENTIALS remainingAttempts=N
+                else Login Valid
+                    Svc->>Svc: generateTokenPair sub=userId role
+                    Note over Svc: accessToken JWT 15mnt + refreshToken random 64 bytes hex
+                    Svc->>Svc: hashRefreshToken rawToken menjadi SHA-256
+
+                    Note over Svc,DB: DB TRANSACTION ATOMIK
+                    Svc->>DB: BEGIN TRANSACTION
+                    DB-->>Svc: trx
+
+                    Svc->>Repo: createRefreshToken tokenHash expires ip ua dengan trx
+                    Repo->>DB: INSERT INTO refresh_tokens token_hash expires_at
+                    Svc->>Repo: updateLastLogin userId dengan trx
+                    Repo->>DB: UPDATE admin_users SET last_login_at=NOW
+                    DB-->>Svc: COMMIT
+
+                    Svc->>Repo: recordLoginAttempt success=true
+                    Repo->>DB: INSERT INTO login_attempts success=true
+                    Svc-->>Auth: accessToken + refreshToken + expiresIn 900
+                    Auth->>Browser: Set-Cookie refreshToken HttpOnly Secure SameSite=Strict
+                    Auth-->>Browser: 200 OK accessToken expiresIn 900 tokenType Bearer
+                end
+            end
+        end
+    end
+
+    Note over Browser,DB: ALUR REFRESH TOKEN ROTATION
+
+    Browser->>NGINX: POST /api/v1/auth/refresh Cookie refreshToken
+    NGINX->>Auth: Forward
+    Auth->>Svc: refreshAccessToken rawToken + ip + ua
+    Svc->>Svc: hashRefreshToken rawToken
+    Svc->>Repo: findRefreshToken hash
+    Repo->>DB: SELECT refresh_tokens JOIN admin_users WHERE token_hash
+    DB-->>Repo: storedToken atau null
+
+    alt Token Tidak Ditemukan
+        Svc-->>Auth: throw UnauthorizedError
+        Auth-->>Browser: 401 Token tidak valid
+    else Token Sudah Direvoke theft detection
+        Svc->>Repo: revokeAllUserTokens userId
+        Repo->>DB: UPDATE refresh_tokens SET revoked_at=NOW WHERE admin_user_id
+        Svc-->>Auth: throw UnauthorizedError
+        Auth-->>Browser: 401 Sesi tidak valid silakan login ulang
+    else Token Expired
+        Svc-->>Browser: 401 Token kadaluarsa
+    else Token Valid
+        Svc->>Svc: generateTokenPair baru
+        Svc->>DB: BEGIN TRANSACTION
+        Svc->>Repo: revokeRefreshToken oldHash dengan trx
+        Svc->>Repo: createRefreshToken newHash dengan trx
+        DB-->>Svc: COMMIT
+        Auth->>Browser: Set-Cookie refreshToken=newToken HttpOnly Secure
+        Auth-->>Browser: 200 OK newAccessToken expiresIn 900
+    end
+
+</div>
+  </div>
+</section>
+
+<!-- ===== SEQUENCE ORDER ===== -->
+<section id="seq-order" class="section">
+  <div class="label">Mermaid — Sequence Diagram: Order & QRIS Payment Flow</div>
+  <div class="diagram-wrap">
+<div class="mermaid">
+%%{init: {'theme':'dark','themeVariables':{'primaryColor':'#1E1B4B','primaryTextColor':'#F0F0F8','primaryBorderColor':'#6366F1','lineColor':'#818CF8','secondaryColor':'#14141F','background':'#0B0B12','actorLineColor':'#818CF8','noteBkgColor':'#252538','noteTextColor':'#F0F0F8','activationBkgColor':'#1E1B4B'}}}%%
+sequenceDiagram
+    autonumber
+    actor Customer as 🛍️ Customer
+    participant PP as 📄 Product Page
+    participant OrderAPI as 📦 Orders API
+    participant StockSvc as 🔄 Stock Service
+    participant PayAPI as 💳 Payment API
+    participant GoPay as 💰 GoPay/Midtrans
+    participant DB as 🐘 PostgreSQL
+    participant Admin as 👤 Admin Dashboard
+    participant Shopee as 🛍️ Shopee API
+
+    Note over Customer,Shopee: ══ ALUR PEMESANAN CUSTOMER ══
+
+    Customer->>PP: GET /p/topi-baseball-premium
+    PP->>DB: SELECT * FROM product_pages WHERE slug=? AND is_active=true
+    DB-->>PP: product page data
+    PP-->>Customer: Tampil halaman produk (stok: 42 unit)
+
+    Customer->>OrderAPI: POST /api/v1/orders {productPageId, qty, shipping{name,phone,address}}
+    Note over OrderAPI: Rate Limit: 10 req/mnt/IP
+    OrderAPI->>OrderAPI: Zod validate request body
+
+    alt Validasi Gagal (nama pendek, HP format salah, alamat kosong)
+        OrderAPI-->>Customer: 400 VALIDATION_ERROR {details:[{field,message}]}
+    else Validasi OK
+        OrderAPI->>StockSvc: Cek stok product page
+        StockSvc->>DB: SELECT display_stock FROM product_pages WHERE id=?
+        DB-->>StockSvc: display_stock=42
+
+        alt Stok Habis (display_stock == 0)
+            OrderAPI-->>Customer: 400 OUT_OF_STOCK
+        else Stok Tersedia
+            OrderAPI->>DB: INSERT INTO orders (status=PENDING, ...)
+            DB-->>OrderAPI: order {id, orderNumber:ORD-045}
+
+            OrderAPI->>PayAPI: Initiate payment untuk order ORD-045
+            PayAPI->>GoPay: POST /v2/charge {order_id, amount, payment_type:qris}
+            GoPay-->>PayAPI: {transaction_id, qr_string, qr_url, expire: +15mnt}
+            PayAPI->>DB: INSERT INTO transactions {order_id, gopay_transaction_id, qris_url, expires_at}
+            DB-->>PayAPI: transaction saved
+            PayAPI-->>OrderAPI: {qrisImageUrl, qrisString, expiresAt, amount}
+            OrderAPI-->>Customer: 201 {order:ORD-045, payment:{qrisImageUrl, expiresAt}}
+        end
+    end
+
+    Note over Customer,GoPay: ══ CUSTOMER SCAN & BAYAR ══
+
+    Customer->>Customer: Scan QR Code dengan GoPay/OVO/DANA
+    Customer->>GoPay: Konfirmasi pembayaran Rp 89.000
+    GoPay-->>Customer: ✅ Pembayaran Berhasil
+
+    Note over GoPay,DB: ══ WEBHOOK NOTIFICATION (ASYNC) ══
+
+    GoPay->>OrderAPI: POST /api/v1/webhook/gopay {transaction_id, order_id, status=settlement, signature_key}
+    Note over OrderAPI: ⚠ SECURITY: Validasi HMAC-SHA256 signature SEBELUM proses
+    OrderAPI->>OrderAPI: Compute expected_sig = SHA512(order_id+status+amount+server_key)
+    
+    alt Signature Tidak Valid
+        OrderAPI-->>GoPay: 401 (log security event)
+    else Signature Valid
+        OrderAPI->>DB: Cek idempotency - apakah transaction_id sudah diproses?
+        DB-->>OrderAPI: NOT EXISTS (belum diproses)
+        OrderAPI->>DB: BEGIN TRANSACTION
+        OrderAPI->>DB: UPDATE orders SET status=PAID WHERE id=?
+        OrderAPI->>DB: UPDATE transactions SET status=settlement, paid_at=NOW()
+        DB-->>OrderAPI: COMMIT
+        OrderAPI-->>GoPay: 200 OK
+
+        Note over DB,Admin: ══ ADMIN MENERIMA NOTIFIKASI ══
+        DB-->>Admin: (polling / websocket) Order ORD-045 PAID — masuk antrian review
+    end
+
+    Note over Admin,Shopee: ══ ADMIN APPROVE ORDER (Mode: Manual Review) ══
+
+    Admin->>OrderAPI: POST /api/v1/orders/ORD-045/approve (Bearer JWT)
+    Note over OrderAPI: authenticate() → authorize('admin') → RBAC check
+    OrderAPI->>Shopee: POST /order/create {item_id, qty, shipping_info}
+    
+    alt Shopee Berhasil
+        Shopee-->>OrderAPI: {shopee_order_id: SH-789, status: confirmed}
+        OrderAPI->>DB: UPDATE orders SET status=COMPLETED, shopee_order_id=SH-789
+        OrderAPI-->>Admin: 200 {status:COMPLETED, shopeeOrderId:SH-789}
+    else Shopee Gagal (stok habis di supplier)
+        Shopee-->>OrderAPI: Error: OUT_OF_STOCK
+        OrderAPI->>DB: UPDATE orders SET status=FAILED, failure_reason=SUPPLIER_OUT_OF_STOCK
+        OrderAPI-->>Admin: 200 {status:FAILED, failureReason: Stok supplier habis}
+        Note over Admin: Dashboard menampilkan alert error + tombol Retry
+    end
+</div>
+  </div>
+</section>
+
+<!-- ===== GIT BRANCHING ===== -->
+<section id="git" class="section">
+  <div class="label">Mermaid — Git Branching Strategy (Gitflow)</div>
+  <div class="diagram-wrap">
+<div class="mermaid">
+%%{init: {'theme':'dark','themeVariables':{'primaryColor':'#6366F1','primaryTextColor':'#F0F0F8','primaryBorderColor':'#818CF8','lineColor':'#818CF8','secondaryColor':'#1E1B4B','background':'#0B0B12','git0':'#6366F1','git1':'#10B981','git2':'#F59E0B','git3':'#3B82F6','git4':'#EF4444','gitBranchLabel0':'#F0F0F8','commitLabelColor':'#F0F0F8','commitLabelBackground':'#252538','tagLabelColor':'#F0F0F8','tagLabelBackground':'#6366F1'}}}%%
+gitGraph
+   commit id: "Init project" tag: "v0.0.0"
+   branch develop
+   checkout develop
+   commit id: "scaffold project"
+   commit id: "db config"
+   branch feature_auth
+   checkout feature_auth
+   commit id: "auth module"
+   commit id: "auth tests"
+   checkout develop
+   merge feature_auth
+   commit tag: "M3_auth"
+   branch feature_catalog
+   checkout feature_catalog
+   commit id: "catalog service"
+   checkout develop
+   merge feature_catalog
+   branch feature_pages
+   checkout feature_pages
+   commit id: "product pages"
+   checkout develop
+   merge feature_pages
+   commit tag: "M3_done"
+   branch feature_payment
+   checkout feature_payment
+   commit id: "gopay integration"
+   checkout develop
+   merge feature_payment
+   commit tag: "M4"
+   branch feature_analytics
+   checkout feature_analytics
+   commit id: "analytics module"
+   checkout develop
+   merge feature_analytics
+   commit tag: "M5"
+   branch release
+   checkout release
+   commit id: "E2E tests pass"
+   checkout main
+   merge release
+   commit id: "Deploy" tag: "v1.0.0"
+   checkout develop
+   merge release
+   branch hotfix
+   checkout hotfix
+   commit id: "redis fix"
+   checkout main
+   merge hotfix
+   commit id: "Hotfix deploy" tag: "v1.0.1"
+   checkout develop
+   merge hotfix
+</div>
+  </div>
+</section>
+
+
+
+
+<script>
+mermaid.initialize({
+  startOnLoad: true,
+  theme: 'dark',
+  securityLevel: 'loose',
+  logLevel: 'error',
+  er: { useMaxWidth: false },
+  sequence: { useMaxWidth: false, wrap: false },
+  gitGraph: { useMaxWidth: false }
+});
+function show(id, btn) {
+  document.querySelectorAll('.section').forEach(s=>s.classList.remove('visible'));
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  document.getElementById(id).classList.add('visible');
+  if(btn) btn.classList.add('active');
+  window.scrollTo(0,0);
+}
+</script>
+</body>
+</html>

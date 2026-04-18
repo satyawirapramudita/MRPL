@@ -1,0 +1,712 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DropID — Wireframe: Login & Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    /* ============================================
+       DESIGN SYSTEM TOKENS
+    ============================================ */
+    :root {
+      --bg-base: #0B0B12;
+      --bg-surface: #14141F;
+      --bg-surface-2: #1E1E2E;
+      --bg-overlay: #252538;
+      --border: #2E2E45;
+      --border-focus: #6366F1;
+      --primary: #6366F1;
+      --primary-hover: #4F46E5;
+      --primary-light: #818CF8;
+      --primary-muted: #1E1B4B;
+      --text-primary: #F0F0F8;
+      --text-secondary: #9898B8;
+      --text-muted: #5C5C78;
+      --success: #10B981;
+      --success-bg: #052E1C;
+      --warning: #F59E0B;
+      --warning-bg: #2D1A02;
+      --error: #EF4444;
+      --error-bg: #2D0808;
+      --info: #3B82F6;
+      --info-bg: #03154D;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: 'Inter', -apple-system, sans-serif;
+      background-color: var(--bg-base);
+      color: var(--text-primary);
+      font-size: 16px;
+      line-height: 1.6;
+    }
+
+    /* ============ NAVIGATION ============ */
+    .nav-tabs {
+      display: flex;
+      gap: 8px;
+      padding: 16px 24px;
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+    .nav-tabs span {
+      font-size: 12px;
+      color: var(--text-muted);
+      padding: 4px 0;
+      align-self: center;
+    }
+    .tab-btn {
+      padding: 8px 16px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: 'Inter', sans-serif;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .tab-btn:hover { background: var(--bg-surface-2); color: var(--text-primary); }
+    .tab-btn.active { background: var(--primary-muted); border-color: var(--primary); color: var(--primary-light); }
+
+    .wireframe-section { display: none; }
+    .wireframe-section.visible { display: block; }
+
+    /* ============ SHARED UTILITIES ============ */
+    .badge {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 2px 8px; border-radius: 20px;
+      font-size: 12px; font-weight: 600;
+    }
+    .badge-success { color: var(--success); background: var(--success-bg); }
+    .badge-error { color: var(--error); background: var(--error-bg); }
+    .badge-warning { color: var(--warning); background: var(--warning-bg); }
+    .badge-info { color: var(--info); background: var(--info-bg); }
+
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      padding: 12px 20px; border-radius: 8px; border: none;
+      font-family: 'Inter', sans-serif; font-size: 15px; font-weight: 600;
+      cursor: pointer; transition: all 0.15s; text-decoration: none;
+      min-height: 44px; min-width: 44px;
+    }
+    .btn:focus-visible { outline: 2px solid var(--border-focus); outline-offset: 2px; }
+    .btn-primary { background: var(--primary); color: #fff; width: 100%; }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-ghost { background: transparent; color: var(--text-secondary); border: 1px solid var(--border); }
+    .btn-ghost:hover { background: var(--bg-surface-2); color: var(--text-primary); }
+    .btn-disabled { background: var(--bg-overlay); color: var(--text-muted); cursor: not-allowed; width: 100%; }
+
+    /* ============ FORM ELEMENTS ============ */
+    .form-group { display: flex; flex-direction: column; gap: 6px; }
+    .form-label {
+      font-size: 14px; font-weight: 500; color: var(--text-secondary);
+    }
+    .form-input {
+      padding: 12px 16px; border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg-surface-2);
+      color: var(--text-primary);
+      font-family: 'Inter', sans-serif; font-size: 15px;
+      transition: all 0.15s; min-height: 44px;
+    }
+    .form-input:focus { outline: none; border-color: var(--border-focus); box-shadow: 0 0 0 3px rgba(99,102,241,0.2); }
+    .form-input::placeholder { color: var(--text-muted); }
+    .form-input.error { border-color: var(--error); box-shadow: 0 0 0 3px rgba(239,68,68,0.15); }
+    .form-input.error:focus { border-color: var(--error); }
+    .form-hint { font-size: 13px; color: var(--text-muted); }
+    .form-error { font-size: 13px; color: var(--error); display: flex; align-items: center; gap: 6px; }
+
+    /* ============ ALERT BANNERS ============ */
+    .alert {
+      padding: 14px 16px; border-radius: 10px; border-width: 1px; border-style: solid;
+      display: flex; align-items: flex-start; gap: 12px; font-size: 14px;
+    }
+    .alert-icon { font-size: 18px; flex-shrink: 0; margin-top: 1px; }
+    .alert-content { flex: 1; }
+    .alert-title { font-weight: 600; margin-bottom: 2px; }
+    .alert-error { background: var(--error-bg); border-color: var(--error); color: var(--error); }
+    .alert-error .alert-content { color: var(--error); }
+    .alert-warning { background: var(--warning-bg); border-color: var(--warning); color: var(--warning); }
+    .alert-warning .alert-content { color: var(--warning); }
+    .alert-info { background: var(--info-bg); border-color: var(--info); color: var(--info); }
+    .alert-info .alert-content { color: var(--text-primary); }
+    .alert-success { background: var(--success-bg); border-color: var(--success); color: var(--success); }
+    .alert-success .alert-content { color: var(--success); }
+
+    /* ============ CARD ============ */
+    .card {
+      background: var(--bg-surface); border: 1px solid var(--border);
+      border-radius: 12px; padding: 24px;
+    }
+    .card-sm { padding: 16px; border-radius: 10px; }
+    .card:hover { box-shadow: 0 8px 32px rgba(99,102,241,0.08); }
+
+    /* ============ SECTION LABELS ============ */
+    .wireframe-label {
+      font-size: 11px; font-weight: 700; letter-spacing: 0.08em;
+      color: var(--primary-light); text-transform: uppercase;
+      padding: 4px 10px; background: var(--primary-muted);
+      border-radius: 4px; display: inline-block; margin-bottom: 12px;
+    }
+
+    /* ================================================
+       PAGE 1: LOGIN
+    ================================================ */
+    .login-page {
+      min-height: 100vh; display: flex; align-items: center; justify-content: center;
+      padding: 24px;
+      background: radial-gradient(ellipse at 60% 0%, rgba(99,102,241,0.12) 0%, transparent 60%),
+                  var(--bg-base);
+    }
+    .login-container { width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 24px; }
+    .login-brand { text-align: center; }
+    .login-brand .logo { font-size: 28px; font-weight: 800; color: var(--primary-light); letter-spacing: -0.5px; }
+    .login-brand .tagline { font-size: 14px; color: var(--text-muted); margin-top: 4px; }
+    .login-card { background: var(--bg-surface); border: 1px solid var(--border); border-radius: 16px; padding: 32px; }
+    .login-card h1 { font-size: 22px; font-weight: 700; margin-bottom: 4px; }
+    .login-card .subtitle { font-size: 14px; color: var(--text-secondary); margin-bottom: 24px; }
+    .login-form { display: flex; flex-direction: column; gap: 16px; }
+    .forgot-link { font-size: 13px; color: var(--primary-light); text-decoration: none; text-align: right; }
+    .forgot-link:hover { text-decoration: underline; }
+    .login-footer { font-size: 12px; color: var(--text-muted); text-align: center; }
+
+    /* State panels side by side */
+    .states-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; padding: 24px; max-width: 1400px; margin: 0 auto; }
+    .state-panel { }
+    .state-title { font-size: 12px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 12px; padding: 0 4px; }
+
+    /* ================================================
+       PAGE 2: ADMIN DASHBOARD
+    ================================================ */
+    .dashboard-layout { display: flex; min-height: 100vh; }
+
+    /* Sidebar */
+    .sidebar {
+      width: 240px; flex-shrink: 0;
+      background: var(--bg-surface);
+      border-right: 1px solid var(--border);
+      display: flex; flex-direction: column;
+      padding: 20px 0; position: sticky; top: 0; height: 100vh; overflow-y: auto;
+    }
+    .sidebar-brand { padding: 0 20px 20px; border-bottom: 1px solid var(--border); margin-bottom: 12px; }
+    .sidebar-logo { font-size: 22px; font-weight: 800; color: var(--primary-light); }
+    .sidebar-user { font-size: 12px; color: var(--text-muted); margin-top: 4px; }
+    .sidebar-section-label { font-size: 11px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.06em; padding: 6px 20px; margin-top: 4px; }
+    .nav-item {
+      display: flex; align-items: center; gap: 12px;
+      padding: 10px 20px; font-size: 14px; font-weight: 500;
+      color: var(--text-secondary); cursor: pointer;
+      border-left: 3px solid transparent;
+      transition: all 0.12s;
+    }
+    .nav-item:hover { background: var(--bg-surface-2); color: var(--text-primary); }
+    .nav-item.active { background: var(--primary-muted); color: var(--primary-light); border-left-color: var(--primary); }
+    .nav-item .nav-icon { font-size: 16px; width: 20px; text-align: center; }
+    .sidebar-footer { margin-top: auto; padding: 16px 20px; border-top: 1px solid var(--border); }
+
+    /* Main content */
+    .dashboard-main { flex: 1; overflow-x: hidden; }
+    .topbar {
+      padding: 16px 28px; background: var(--bg-surface);
+      border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between;
+      position: sticky; top: 0; z-index: 50;
+    }
+    .topbar h1 { font-size: 18px; font-weight: 700; }
+    .topbar-actions { display: flex; gap: 8px; align-items: center; }
+    .topbar-badge { background: var(--error); color: white; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 20px; }
+
+    .page-content { padding: 28px; display: flex; flex-direction: column; gap: 24px; }
+
+    /* Stats grid */
+    .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+    .stat-card {
+      background: var(--bg-surface); border: 1px solid var(--border);
+      border-radius: 12px; padding: 20px;
+    }
+    .stat-label { font-size: 13px; color: var(--text-secondary); font-weight: 500; margin-bottom: 8px; }
+    .stat-value { font-size: 28px; font-weight: 800; line-height: 1; letter-spacing: -0.5px; }
+    .stat-change { font-size: 12px; margin-top: 8px; display: flex; align-items: center; gap: 4px; }
+    .stat-up { color: var(--success); }
+    .stat-down { color: var(--error); }
+
+    /* Two-column layout */
+    .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+    .three-col { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; }
+
+    .section-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+    .section-title { font-size: 16px; font-weight: 700; }
+
+    /* Table */
+    .table-wrapper { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th { padding: 10px 14px; text-align: left; font-size: 12px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; border-bottom: 1px solid var(--border); }
+    td { padding: 12px 14px; border-bottom: 1px solid var(--border); color: var(--text-primary); }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: rgba(99,102,241,0.04); }
+
+    /* Sync status item */
+    .sync-item { display: flex; align-items: center; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--border); }
+    .sync-item:last-child { border-bottom: none; }
+    .sync-name { font-size: 14px; font-weight: 500; }
+    .sync-time { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+    .sync-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+    .dot-green { background: var(--success); }
+    .dot-yellow { background: var(--warning); }
+    .dot-red { background: var(--error); }
+
+    /* Progress bar */
+    .progress-bar { height: 6px; background: var(--bg-overlay); border-radius: 3px; overflow: hidden; }
+    .progress-fill { height: 100%; border-radius: 3px; background: linear-gradient(90deg, var(--primary), var(--primary-light)); }
+  </style>
+</head>
+<body>
+
+<!-- Navigation Tabs -->
+<nav class="nav-tabs" role="navigation" aria-label="Wireframe pages">
+  <span>Wireframe:</span>
+  <button class="tab-btn active" onclick="showSection('login')" id="tab-login" aria-selected="true">🔐 Login</button>
+  <button class="tab-btn" onclick="showSection('dashboard')" id="tab-dashboard" aria-selected="false">🏠 Dashboard Admin</button>
+</nav>
+
+<!-- ================================================
+     WIREFRAME 1: LOGIN PAGE
+================================================ -->
+<section id="section-login" class="wireframe-section visible">
+  <div style="padding:16px 24px; border-bottom:1px solid var(--border); display:flex; align-items:center; gap:8px;">
+    <span class="wireframe-label">Fase 4A — Wireframe</span>
+    <span style="font-size:13px; color:var(--text-muted);">Login Page — 3 State: Normal · Error · Lockout</span>
+  </div>
+
+  <div class="states-grid">
+
+    <!-- STATE 1: NORMAL -->
+    <div class="state-panel">
+      <div class="state-title">✅ State Normal</div>
+      <div class="login-page" style="min-height:auto; padding:0; background:none;">
+        <div class="login-container">
+          <div class="login-brand">
+            <div class="logo">DropID</div>
+            <div class="tagline">Dropshipping, otomatis & cerdas</div>
+          </div>
+          <div class="login-card">
+            <h1>Selamat datang kembali</h1>
+            <p class="subtitle">Masuk ke dashboard admin Anda</p>
+            <form class="login-form" aria-label="Login form">
+              <div class="form-group">
+                <label class="form-label" for="email-normal">Email</label>
+                <input class="form-input" id="email-normal" type="email" placeholder="admin@dropid.com" aria-required="true">
+              </div>
+              <div class="form-group">
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                  <label class="form-label" for="pass-normal">Password</label>
+                  <a href="#" class="forgot-link">Lupa password?</a>
+                </div>
+                <input class="form-input" id="pass-normal" type="password" placeholder="••••••••" aria-required="true">
+              </div>
+              <button type="submit" class="btn btn-primary" id="btn-login-normal">Masuk ke Dashboard</button>
+            </form>
+          </div>
+          <p class="login-footer">DropID v1.0 · Single-tenant SaaS</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- STATE 2: ERROR (wrong credentials) -->
+    <div class="state-panel">
+      <div class="state-title">❌ State Error — Kredensial Salah</div>
+      <div class="login-page" style="min-height:auto; padding:0; background:none;">
+        <div class="login-container">
+          <div class="login-brand">
+            <div class="logo">DropID</div>
+            <div class="tagline">Dropshipping, otomatis & cerdas</div>
+          </div>
+          <div class="login-card">
+            <h1>Selamat datang kembali</h1>
+            <p class="subtitle">Masuk ke dashboard admin Anda</p>
+
+            <!-- Alert Error -->
+            <div class="alert alert-error" role="alert" aria-live="assertive" style="margin-bottom:16px;">
+              <span class="alert-icon" aria-hidden="true">⚠</span>
+              <div class="alert-content">
+                <div class="alert-title">Login Gagal</div>
+                <div>Email atau password tidak sesuai. Sisa percobaan: <strong>3</strong></div>
+              </div>
+            </div>
+
+            <form class="login-form" aria-label="Login form">
+              <div class="form-group">
+                <label class="form-label" for="email-error">Email</label>
+                <input class="form-input error" id="email-error" type="email" value="admin@wrong.com" aria-invalid="true" aria-describedby="email-error-msg">
+                <span class="form-error" id="email-error-msg" role="alert">
+                  <span aria-hidden="true">⚠</span> Email tidak terdaftar di sistem
+                </span>
+              </div>
+              <div class="form-group">
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                  <label class="form-label" for="pass-error">Password</label>
+                  <a href="#" class="forgot-link">Lupa password?</a>
+                </div>
+                <input class="form-input error" id="pass-error" type="password" placeholder="••••••••" aria-invalid="true" aria-describedby="pass-error-msg">
+                <span class="form-error" id="pass-error-msg" role="alert">
+                  <span aria-hidden="true">⚠</span> Password salah
+                </span>
+              </div>
+              <button type="submit" class="btn btn-primary" id="btn-login-error">Coba Lagi</button>
+            </form>
+          </div>
+          <p class="login-footer">DropID v1.0 · Single-tenant SaaS</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- STATE 3: LOCKOUT (rate limited) -->
+    <div class="state-panel">
+      <div class="state-title">🔒 State Lockout — Rate Limited</div>
+      <div class="login-page" style="min-height:auto; padding:0; background:none;">
+        <div class="login-container">
+          <div class="login-brand">
+            <div class="logo">DropID</div>
+            <div class="tagline">Dropshipping, otomatis & cerdas</div>
+          </div>
+          <div class="login-card">
+            <h1>Selamat datang kembali</h1>
+            <p class="subtitle">Masuk ke dashboard admin Anda</p>
+
+            <!-- Alert Lockout -->
+            <div class="alert alert-warning" role="alert" aria-live="polite" style="margin-bottom:16px;">
+              <span class="alert-icon" aria-hidden="true">🔒</span>
+              <div class="alert-content">
+                <div class="alert-title">Akun Terkunci Sementara</div>
+                <div>Terlalu banyak percobaan gagal. Coba lagi dalam <strong id="countdown">12:43</strong>.</div>
+              </div>
+            </div>
+
+            <form class="login-form" aria-label="Login form" aria-disabled="true">
+              <div class="form-group">
+                <label class="form-label" for="email-lock">Email</label>
+                <input class="form-input" id="email-lock" type="email" placeholder="admin@dropid.com" disabled aria-disabled="true">
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="pass-lock">Password</label>
+                <input class="form-input" id="pass-lock" type="password" placeholder="••••••••" disabled aria-disabled="true">
+              </div>
+              <button type="button" class="btn btn-disabled" disabled aria-disabled="true" id="btn-login-lock">
+                🔒 Menunggu Cooldown...
+              </button>
+            </form>
+
+            <div style="text-align:center; margin-top:16px;">
+              <a href="#" class="forgot-link">Hubungi admin untuk bantuan</a>
+            </div>
+          </div>
+          <p class="login-footer">DropID v1.0 · Single-tenant SaaS</p>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /states-grid -->
+</section>
+
+<!-- ================================================
+     WIREFRAME 2: ADMIN DASHBOARD
+================================================ -->
+<section id="section-dashboard" class="wireframe-section">
+
+  <!-- Alert: Terdapat 2 order butuh perhatian -->
+  <div class="alert alert-warning" role="alert" style="margin:0; border-radius:0; border-left:none; border-right:none; border-top:none;">
+    <span class="alert-icon" aria-hidden="true">⚠</span>
+    <div class="alert-content">
+      <strong>2 Order gagal diproses ke Shopee</strong> — memerlukan pemeriksaan manual.
+      <a href="#" style="color:var(--warning); margin-left:8px; font-weight:600; text-decoration:none;">Lihat Antrian →</a>
+    </div>
+  </div>
+
+  <div class="dashboard-layout">
+    <!-- Sidebar -->
+    <aside class="sidebar" role="navigation" aria-label="Menu utama">
+      <div class="sidebar-brand">
+        <div class="sidebar-logo">DropID</div>
+        <div class="sidebar-user">👤 Admin · Seller Utama</div>
+      </div>
+
+      <span class="sidebar-section-label">Utama</span>
+      <div class="nav-item active" role="link" tabindex="0" aria-current="page">
+        <span class="nav-icon" aria-hidden="true">🏠</span> Dashboard
+      </div>
+      <div class="nav-item" role="link" tabindex="0">
+        <span class="nav-icon" aria-hidden="true">🛒</span> Katalog Produk
+      </div>
+      <div class="nav-item" role="link" tabindex="0">
+        <span class="nav-icon" aria-hidden="true">📝</span> Product Pages
+      </div>
+
+      <span class="sidebar-section-label">Operasional</span>
+      <div class="nav-item" role="link" tabindex="0" style="position:relative;">
+        <span class="nav-icon" aria-hidden="true">📦</span> Order Queue
+        <span class="topbar-badge" style="margin-left:auto;" aria-label="3 pesanan menunggu">3</span>
+      </div>
+      <div class="nav-item" role="link" tabindex="0">
+        <span class="nav-icon" aria-hidden="true">📊</span> Facebook Ads
+      </div>
+      <div class="nav-item" role="link" tabindex="0">
+        <span class="nav-icon" aria-hidden="true">💰</span> Analytics
+      </div>
+
+      <span class="sidebar-section-label">Sistem</span>
+      <div class="nav-item" role="link" tabindex="0">
+        <span class="nav-icon" aria-hidden="true">⚙️</span> Konfigurasi
+      </div>
+
+      <div class="sidebar-footer">
+        <button class="btn btn-ghost" style="width:100%; font-size:14px;" id="btn-logout">🚪 Keluar</button>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main id="main-content" class="dashboard-main">
+      <div class="topbar">
+        <h1>Dashboard</h1>
+        <div class="topbar-actions">
+          <span style="font-size:13px; color:var(--text-muted);">Sync stok: <strong style="color:var(--success);">✅ 2 menit lalu</strong></span>
+          <button class="btn btn-ghost" style="font-size:13px; padding:8px 14px;" id="btn-sync-manual">🔄 Sync Sekarang</button>
+        </div>
+      </div>
+
+      <div class="page-content">
+
+        <!-- Wireframe Label -->
+        <div>
+          <span class="wireframe-label">Fase 4A — Wireframe</span>
+          <span style="font-size:13px; color:var(--text-muted); margin-left:8px;">Admin Dashboard Home — Normal State</span>
+        </div>
+
+        <!-- Stats Grid -->
+        <section aria-label="Statistik ringkasan">
+          <div class="stats-grid">
+            <div class="stat-card">
+              <div class="stat-label">Revenue Hari Ini</div>
+              <div class="stat-value" style="color:var(--success);">Rp 2,4jt</div>
+              <div class="stat-change stat-up">↑ 12% vs kemarin</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Order Masuk (7 hari)</div>
+              <div class="stat-value">48</div>
+              <div class="stat-change stat-up">↑ 8 vs minggu lalu</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Product Pages Aktif</div>
+              <div class="stat-value">12</div>
+              <div class="stat-change" style="color:var(--text-muted);">Stabil</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Iklan Aktif (FB Ads)</div>
+              <div class="stat-value">5</div>
+              <div class="stat-change stat-down">↓ 1 iklan dinonaktifkan</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Error State: Order gagal -->
+        <div class="alert alert-error" role="alert" aria-live="polite">
+          <span class="alert-icon" aria-hidden="true">🚨</span>
+          <div class="alert-content">
+            <div class="alert-title">2 Order Automation Gagal</div>
+            <div>Pesanan #ORD-041 dan #ORD-042 gagal dikirim ke Shopee karena stok supplier habis.
+              <a href="#" style="color:var(--error); margin-left:4px; font-weight:600; text-decoration:none;">Tangani Sekarang →</a>
+            </div>
+          </div>
+        </div>
+
+        <!-- Two columns: Order Queue + Stock Sync Status -->
+        <div class="two-col">
+
+          <!-- Order Queue -->
+          <div class="card" style="padding:0; overflow:hidden;">
+            <div class="section-header" style="padding:16px 20px 0;">
+              <div class="section-title">📦 Antrian Order — Perlu Review</div>
+              <span class="badge badge-warning">3 Pending</span>
+            </div>
+            <div class="table-wrapper" style="margin-top:8px;">
+              <table aria-label="Antrian order menunggu review">
+                <thead>
+                  <tr>
+                    <th>Order ID</th>
+                    <th>Produk</th>
+                    <th>Customer</th>
+                    <th>Total</th>
+                    <th>Status</th>
+                    <th>Aksi</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td style="font-weight:600; color:var(--primary-light);">#ORD-045</td>
+                    <td>Topi Baseball Polos</td>
+                    <td>Budi S.</td>
+                    <td style="color:var(--success); font-weight:600;">Rp 89rb</td>
+                    <td><span class="badge badge-info">Menunggu</span></td>
+                    <td>
+                      <button class="btn btn-ghost" style="padding:6px 12px; font-size:12px;" id="btn-approve-045">Approve</button>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td style="font-weight:600; color:var(--primary-light);">#ORD-044</td>
+                    <td>Sandal Karet Hitam</td>
+                    <td>Ani W.</td>
+                    <td style="color:var(--success); font-weight:600;">Rp 45rb</td>
+                    <td><span class="badge badge-info">Menunggu</span></td>
+                    <td>
+                      <button class="btn btn-ghost" style="padding:6px 12px; font-size:12px;" id="btn-approve-044">Approve</button>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td style="font-weight:600; color:var(--error);">#ORD-041</td>
+                    <td>Kaos Polos Putih</td>
+                    <td>Citra L.</td>
+                    <td style="color:var(--success); font-weight:600;">Rp 35rb</td>
+                    <td><span class="badge badge-error">Gagal Shopee</span></td>
+                    <td>
+                      <button class="btn btn-ghost" style="padding:6px 12px; font-size:12px; border-color:var(--error); color:var(--error);" id="btn-retry-041">Retry</button>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Stock Sync Status -->
+          <div class="card">
+            <div class="section-header">
+              <div class="section-title">🔄 Status Sinkronisasi Stok</div>
+              <span class="badge badge-success">Aktif</span>
+            </div>
+            <div style="font-size:13px; color:var(--text-muted); margin-bottom:16px;">
+              Interval: setiap 30 menit · Berikutnya: <strong style="color:var(--text-secondary);">27 mnt lagi</strong>
+            </div>
+
+            <div class="sync-item">
+              <div>
+                <div class="sync-name">Topi Baseball Polos</div>
+                <div class="sync-time">Sync: 2 mnt lalu · Stok tampil: 42 unit</div>
+              </div>
+              <span class="sync-dot dot-green" aria-label="Stok normal" title="Stok normal"></span>
+            </div>
+            <div class="sync-item">
+              <div>
+                <div class="sync-name">Sandal Karet Hitam</div>
+                <div class="sync-time">Sync: 2 mnt lalu · Stok tampil: 7 unit</div>
+              </div>
+              <span class="sync-dot dot-yellow" aria-label="Stok kritis" title="Stok mendekati habis"></span>
+            </div>
+            <div class="sync-item">
+              <div>
+                <div class="sync-name">Kaos Polos Putih</div>
+                <div class="sync-time">Sync: 2 mnt lalu · Stok tampil: <strong style="color:var(--error);">0 unit</strong></div>
+              </div>
+              <span class="sync-dot dot-red" aria-label="Stok habis" title="Stok habis"></span>
+            </div>
+            <div class="sync-item">
+              <div>
+                <div class="sync-name">Sepatu Kets Putih</div>
+                <div class="sync-time">Sync: 2 mnt lalu · Stok tampil: 28 unit</div>
+              </div>
+              <span class="sync-dot dot-green" aria-label="Stok normal" title="Stok normal"></span>
+            </div>
+
+            <div style="margin-top:16px;">
+              <div style="font-size:12px; color:var(--text-muted); margin-bottom:6px; display:flex; justify-content:space-between;">
+                <span>Siklus sync berhasil (7 hari terakhir)</span>
+                <strong style="color:var(--success);">97.8%</strong>
+              </div>
+              <div class="progress-bar">
+                <div class="progress-fill" style="width:97.8%;"></div>
+              </div>
+            </div>
+          </div>
+
+        </div><!-- /two-col -->
+
+        <!-- Facebook Ads Performance -->
+        <div class="card">
+          <div class="section-header">
+            <div class="section-title">📊 Performa Facebook Ads (7 Hari)</div>
+            <button class="btn btn-ghost" style="padding:8px 14px; font-size:13px;" id="btn-view-all-ads">Lihat Semua →</button>
+          </div>
+          <div class="table-wrapper">
+            <table aria-label="Performa iklan Facebook Ads">
+              <thead>
+                <tr>
+                  <th>Nama Iklan</th>
+                  <th>Product Page</th>
+                  <th>Tayangan</th>
+                  <th>Klik</th>
+                  <th>CTR</th>
+                  <th>Pengeluaran</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td style="font-weight:500;">Topi Murah Berkualitas</td>
+                  <td style="color:var(--primary-light);">Topi Baseball Polos</td>
+                  <td>12,840</td>
+                  <td>384</td>
+                  <td style="color:var(--success); font-weight:600;">2.99%</td>
+                  <td>Rp 85rb</td>
+                  <td><span class="badge badge-success">Aktif</span></td>
+                </tr>
+                <tr>
+                  <td style="font-weight:500;">Sandal Nyaman Harian</td>
+                  <td style="color:var(--primary-light);">Sandal Karet Hitam</td>
+                  <td>8,210</td>
+                  <td>142</td>
+                  <td style="color:var(--warning); font-weight:600;">1.73%</td>
+                  <td>Rp 62rb</td>
+                  <td><span class="badge badge-success">Aktif</span></td>
+                </tr>
+                <tr>
+                  <td style="font-weight:500;">Kaos Polos Murah</td>
+                  <td style="color:var(--error);">Kaos Polos Putih ⚠</td>
+                  <td>5,430</td>
+                  <td>98</td>
+                  <td style="color:var(--error); font-weight:600;">1.81%</td>
+                  <td>Rp 34rb</td>
+                  <td><span class="badge badge-error">Stok Habis</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="alert alert-warning" role="alert" style="margin-top:12px; padding:10px 14px;">
+            <span class="alert-icon" aria-hidden="true">⚠</span>
+            <div class="alert-content">
+              Iklan "Kaos Polos Murah" masih aktif namun product page-nya stok habis. <a href="#" style="color:var(--warning); font-weight:600; text-decoration:none;">Nonaktifkan Iklan →</a>
+            </div>
+          </div>
+        </div>
+
+      </div><!-- /page-content -->
+    </main>
+  </div><!-- /dashboard-layout -->
+</section>
+
+<script>
+  function showSection(name) {
+    document.querySelectorAll('.wireframe-section').forEach(s => s.classList.remove('visible'));
+    document.querySelectorAll('.tab-btn').forEach(b => { b.classList.remove('active'); b.setAttribute('aria-selected', 'false'); });
+    document.getElementById('section-' + name).classList.add('visible');
+    document.getElementById('tab-' + name).classList.add('active');
+    document.getElementById('tab-' + name).setAttribute('aria-selected', 'true');
+    window.scrollTo(0, 0);
+  }
+</script>
+</body>
+</html>
